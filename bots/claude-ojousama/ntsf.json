@@ -1,0 +1,12 @@
+{
+  "_comment": "國安基金護盤任務。ended 為 null 表示進行中，盤後會追蹤臺銀證券總公司分點；宣布退場後用 `node scripts/ntsf_track.ts --end YYYY-MM-DD` 結束，新任務用 `--start YYYY-MM-DD --ceiling 億元`。",
+  "missions": [
+    {
+      "id": 10,
+      "authorized": "2026-11-06",
+      "ceilingE8": 5000,
+      "ended": null,
+      "note": "11/6 第 131 次臨時委員會授權；11/21 財政部確認已進場"
+    }
+  ]
+}

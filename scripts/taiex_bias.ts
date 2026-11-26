@@ -13,17 +13,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { taipeiToday } from "../lib/format.ts";
-import { fetchTaiexMonth, type Bar } from "../lib/market/twse.ts";
+import type { Bar } from "../lib/market/twse.ts";
+import { fetchTaiexMonthCached } from "../lib/market/twse_fetch.ts";
 import { monthChunks } from "../lib/monthly.ts";
 import { extremesIn, toWeekly, withBias, type StatBar } from "../lib/market/taiex_stats.ts";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "output");
 const CACHE_DIR = path.join(OUT_DIR, "cache");
-const REQUEST_GAP_MS = 600; // 證交所有頻率限制
-const MAX_TRIES = 4;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -32,22 +29,6 @@ function parseArgs(argv: readonly string[]): Record<string, string> {
     out[argv[i].slice(2)] = argv[i + 1];
   }
   return out;
-}
-
-async function fetchMonth(monthStart: string, isClosed: boolean): Promise<Bar[]> {
-  const file = path.join(CACHE_DIR, `taiex_${monthStart.slice(0, 7)}.json`);
-  if (isClosed && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, "utf-8")) as Bar[];
-  for (let tries = 1; ; tries++) {
-    try {
-      const bars = await fetchTaiexMonth(monthStart);
-      if (isClosed && bars.length > 0) fs.writeFileSync(file, JSON.stringify(bars));
-      await sleep(REQUEST_GAP_MS);
-      return bars;
-    } catch (e: unknown) {
-      if (tries >= MAX_TRIES) throw e;
-      await sleep(REQUEST_GAP_MS * 5);
-    }
-  }
 }
 
 const pick = (r: StatBar | undefined) =>
@@ -74,7 +55,7 @@ async function main(): Promise<void> {
   const bars: Bar[] = [];
   for (const c of monthChunks(`${since}-01`, end, today)) {
     process.stderr.write(`讀取 ${c.key}…\n`);
-    bars.push(...(await fetchMonth(c.start, c.key < today.slice(0, 7))));
+    bars.push(...(await fetchTaiexMonthCached(c.start, c.key < today.slice(0, 7), CACHE_DIR)));
   }
   const upTo = bars.filter((b) => b.date <= end);
   if (upTo.length === 0) throw new Error("查無加權指數資料");

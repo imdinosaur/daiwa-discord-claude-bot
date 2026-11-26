@@ -11,7 +11,13 @@
       "id": "gamma-postclose",
       "cron": "23 15 * * 1-5",
       "enabled": true,
-      "task": "盤後 gamma 報告：依「Gamma 報告」skill 的盤後模式，整理今天收盤後的台指選擇權 gamma 快照，加上三大法人買賣超與斐波那契回撤（文字一行＋附圖），發到「一般」頻道（chat_id 1484811045179752511）。"
+      "task": "盤後 gamma 報告：依「Gamma 報告」skill 的盤後模式，整理今天收盤後的台指選擇權 gamma 快照，加上三大法人買賣超與斐波那契回撤（文字一行＋附圖），發到「一般」頻道（chat_id 1484811045179752511）。報告發出後執行 `node scripts/margin_history.ts` 補齊融資維持率快取（不發訊息；當天資料尚未公布屬正常，failed 不是空的才在終端機記錄）。"
+    },
+    {
+      "id": "ntsf-track",
+      "cron": "37 17 * * 1-5",
+      "enabled": true,
+      "task": "國安基金護盤追蹤：依「Gamma 報告」skill 的「國安基金護盤追蹤」段落，執行 `node scripts/ntsf_track.ts`，有進行中的任務時把結果發到「一般」頻道（chat_id 1484811045179752511）；沒有任務或非交易日不發訊息。"
     }
   ]
 }

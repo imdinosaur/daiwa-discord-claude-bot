@@ -1,0 +1,97 @@
+{
+  "_comment": "MSCI 全球標準型指數（非小型指數）台股成分股調整。announced＝台股第一個反應日（MSCI 美國時間公布、台灣清晨見報）；effective＝生效日（該日收盤後生效，被動資金在當日尾盤調整）。verified=false 表示名單只來自新聞整理、未對照原始公告。新增一次調整時在 reviews 末尾加一筆。",
+  "reviews": [
+    {
+      "review": "2024-05",
+      "announced": "2024-05-15",
+      "effective": "2024-05-31",
+      "verified": true,
+      "adds": [{ "code": "3017", "name": "奇鋐" }, { "code": "1519", "name": "華城" }],
+      "deletes": [{ "code": "8046", "name": "南電" }, { "code": "4966", "name": "譜瑞-KY" }, { "code": "6770", "name": "力積電" }],
+      "source": "https://www.cna.com.tw/news/afe/202405150015.aspx"
+    },
+    {
+      "review": "2024-08",
+      "announced": "2024-08-13",
+      "effective": "2024-08-30",
+      "verified": true,
+      "adds": [],
+      "deletes": [{ "code": "6505", "name": "台塑化" }],
+      "source": "https://www.cna.com.tw/news/afe/202408130011.aspx"
+    },
+    {
+      "review": "2024-11",
+      "announced": "2024-11-07",
+      "effective": "2024-11-25",
+      "verified": true,
+      "adds": [{ "code": "3293", "name": "鈊象" }, { "code": "3653", "name": "健策" }],
+      "deletes": [{ "code": "2344", "name": "華邦電" }],
+      "source": "https://www.cna.com.tw/news/afe/202411070052.aspx"
+    },
+    {
+      "review": "2025-02",
+      "announced": "2025-02-12",
+      "effective": "2025-02-27",
+      "verified": true,
+      "adds": [{ "code": "2383", "name": "台光電" }, { "code": "3533", "name": "嘉澤" }],
+      "deletes": [{ "code": "2408", "name": "南亞科" }, { "code": "1605", "name": "華新" }],
+      "source": "https://www.ctwant.com/article/395770/",
+      "note": "原定 2/28 生效，因 228 連假提前到 2/27"
+    },
+    {
+      "review": "2025-11",
+      "announced": "2025-11-06",
+      "effective": "2025-11-24",
+      "verified": false,
+      "adds": [
+        { "code": "5274", "name": "信驊" }, { "code": "3665", "name": "貿聯-KY" }, { "code": "2360", "name": "致茂" },
+        { "code": "2368", "name": "金像電" }, { "code": "2449", "name": "京元電子" }, { "code": "1504", "name": "東元" }
+      ],
+      "deletes": [
+        { "code": "2353", "name": "宏碁" }, { "code": "2409", "name": "友達" }, { "code": "2377", "name": "微星" },
+        { "code": "6415", "name": "矽力*-KY" }, { "code": "2347", "name": "聯強" }, { "code": "6409", "name": "旭隼" },
+        { "code": "3702", "name": "大聯大" }
+      ],
+      "note": "名單來自搜尋摘要，未讀到原文"
+    },
+    {
+      "review": "2026-05",
+      "announced": "2026-05-13",
+      "effective": "2026-05-29",
+      "verified": true,
+      "adds": [{ "code": "6223", "name": "旺矽" }],
+      "deletes": [
+        { "code": "2324", "name": "仁寶" }, { "code": "2474", "name": "可成" }, { "code": "1402", "name": "遠東新" },
+        { "code": "1102", "name": "亞泥" }, { "code": "1504", "name": "東元" }, { "code": "2610", "name": "華航" },
+        { "code": "2633", "name": "台灣高鐵" }
+      ],
+      "source": "https://money.udn.com/money/story/5612/9501243"
+    },
+    {
+      "review": "2026-08",
+      "announced": "2026-08-13",
+      "effective": "2026-08-31",
+      "verified": true,
+      "adds": [{ "code": "2408", "name": "南亞科" }, { "code": "8299", "name": "群聯" }, { "code": "2344", "name": "華邦電" }],
+      "deletes": [
+        { "code": "6919", "name": "康霈" }, { "code": "3529", "name": "力旺" }, { "code": "3293", "name": "鈊象" },
+        { "code": "2834", "name": "臺企銀" }, { "code": "1101", "name": "台泥" }, { "code": "2609", "name": "陽明" }
+      ],
+      "source": "https://money.udn.com/money/story/5612/9688369",
+      "note": "公告另含景碩、南電、台燿；據報導三檔因處置可能未實際轉入（11 月再度列為新增），故不列入"
+    },
+    {
+      "review": "2026-11",
+      "announced": "2026-11-12",
+      "effective": "2026-11-30",
+      "verified": true,
+      "adds": [{ "code": "3189", "name": "景碩" }, { "code": "8046", "name": "南電" }, { "code": "6274", "name": "台燿" }],
+      "deletes": [
+        { "code": "5871", "name": "中租-KY" }, { "code": "8069", "name": "元太" }, { "code": "3533", "name": "嘉澤" },
+        { "code": "2615", "name": "萬海" }
+      ],
+      "source": "https://finance.ettoday.net/news/3270613",
+      "note": "景碩 11/10～11/16 處置，可能延後納入"
+    }
+  ]
+}

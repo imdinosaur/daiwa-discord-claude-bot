@@ -1,1 +1,4 @@
-{ "commands": ["gamma", "warrant", "remember", "join", "leave", "radio"] }
+{
+  "commands": ["gamma", "warrant", "note", "remember", "join", "leave", "radio"],
+  "extraUsers": { "note": ["129252508207022080"] }
+}

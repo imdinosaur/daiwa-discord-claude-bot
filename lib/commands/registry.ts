@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { UserFacingError, type CommandReply } from "./defer.ts";
 import { formatGammaReply } from "./gamma_format.ts";
+import { messagesToBody, normalizeTopic, parseMessageRefs, saveEntry, storeAttachments, todayInTaipei, type Attachment, type FetchedMessage, type MessageRef } from "./knowledge.ts";
 import { formatWarrantReply, parseSymbol, userFacingScriptError, type WarrantReport } from "./warrant_format.ts";
 import { memoryUserName, sanitizeNote } from "./remember.ts";
 import { PROJECT_ROOT, runNodeScript, runPythonScript } from "./run_script.ts";
@@ -16,6 +17,7 @@ import type { GammaSnapshot } from "../snapshot.ts";
 const GUILD_CONTEXT = 0; // InteractionContextType.Guild：只能在伺服器裡使用
 
 const STRING_OPTION = 3; // ApplicationCommandOptionType.String
+const ATTACHMENT_OPTION = 11; // ApplicationCommandOptionType.Attachment
 const GAMMA_TIMEOUT_MS = 90_000;
 const QUICK_SCRIPT_TIMEOUT_MS = 15_000;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -25,6 +27,12 @@ export interface CommandContext {
   getString(name: string): string | null;
   /** 在伺服器裡下指令時才有；DM 中為 null */
   voice: GuildVoiceContext | null;
+  /** 下指令的頻道 */
+  channelId?: string | null;
+  /** 讀取 bot 看得到的訊息（/note 用） */
+  fetchMessage?: (ref: MessageRef) => Promise<FetchedMessage>;
+  /** 讀取附件型選項（/note 的 file） */
+  getAttachment?: (name: string) => Attachment | null;
 }
 
 export interface OptionSpec {
@@ -108,6 +116,47 @@ async function runWarrant(ctx: CommandContext): Promise<CommandReply> {
   return run;
 }
 
+/** /note 的來源：訊息連結／ID 抓到的訊息，加上直接上傳的檔案（當成一則只有附件的訊息） */
+async function collectNoteMessages(ctx: CommandContext): Promise<FetchedMessage[]> {
+  const refsRaw = ctx.getString("messages")?.trim() ?? "";
+  const upload = ctx.getAttachment?.("file") ?? null;
+  const messages: FetchedMessage[] = [];
+  if (refsRaw) {
+    const refs = parseMessageRefs(refsRaw, ctx.channelId ?? null);
+    const fetchMessage = ctx.fetchMessage;
+    if (!fetchMessage) throw new UserFacingError("這裡無法讀取訊息，請改用 content。");
+    messages.push(...(await Promise.all(refs.map((ref) => fetchMessage(ref)))));
+  }
+  if (upload) messages.push({ content: "", author: ctx.username, url: "（/note 直接上傳）", attachments: [upload] });
+  return messages;
+}
+
+async function runNote(ctx: CommandContext): Promise<string> {
+  const topic = normalizeTopic(ctx.getString("topic") ?? "");
+  const text = ctx.getString("content")?.trim() ?? "";
+  const messages = await collectNoteMessages(ctx);
+  if (!text && messages.length === 0) {
+    throw new UserFacingError("請至少給一個：messages（訊息連結或 ID）、content（文字）或 file（上傳檔案）。");
+  }
+  const date = todayInTaipei();
+  // 附件連結會過期，存入時就下載成本機副本；.md／.txt 的文字直接併進條目
+  const stored = await storeAttachments(messages, date);
+  const fromMessages = messagesToBody(stored);
+  const body = [text, fromMessages.body].filter(Boolean).join("\n\n");
+  saveEntry(topic, { date, savedBy: ctx.username, sources: fromMessages.sources, body });
+
+  const files = stored.flatMap((m) => m.attachments);
+  const saved = files.filter((a) => !a.error).length;
+  const inlined = files.filter((a) => a.text !== undefined).length;
+  const failed = files.length - saved;
+  const fileNote =
+    files.length === 0
+      ? ""
+      : `；附件 ${saved} 個已存成本機副本${inlined > 0 ? `，其中 ${inlined} 個文字檔已併入內容` : ""}` +
+        (failed > 0 ? `，${failed} 個下載失敗（只留原連結）` : "");
+  return `已存進知識庫「${topic}」（共 ${body.length} 字${fileNote}）。`;
+}
+
 async function runRemember(ctx: CommandContext): Promise<string> {
   const note = sanitizeNote(ctx.getString("note") ?? "");
   const user = memoryUserName(ctx.username);
@@ -154,6 +203,20 @@ export const COMMANDS: readonly CommandSpec[] = [
     adminOnly: false,
     ephemeral: false,
     run: runWarrant,
+  },
+  {
+    // 寫進專案的共用知識庫，所以限管理員
+    name: "note",
+    description: "把訊息或文字存進知識庫（依主題分檔，管理員）",
+    options: [
+      { type: STRING_OPTION, name: "topic", description: "主題，也是檔名，例如 GPU租價", required: true, max_length: 40 },
+      { type: STRING_OPTION, name: "messages", description: "訊息連結或 ID，可多個（空白分隔）", required: false, max_length: 1000 },
+      { type: STRING_OPTION, name: "content", description: "直接輸入的文字（會放在訊息內容前面）", required: false, max_length: 4000 },
+      { type: ATTACHMENT_OPTION, name: "file", description: "直接上傳檔案；.md／.txt 會把文字併入條目", required: false },
+    ],
+    adminOnly: true,
+    ephemeral: false,
+    run: runNote,
   },
   {
     name: "remember",
@@ -214,6 +277,41 @@ export function parseEnabledCommands(json: string): string[] {
   const unknown = list.filter((n) => !findCommand(n));
   if (unknown.length > 0) throw new Error(`unknown commands in commands.json: ${unknown.join(", ")}`);
   return list;
+}
+
+const SNOWFLAKE_ID = /^\d{15,21}$/;
+
+/**
+ * commands.json 的 extraUsers：{"note": ["<user_id>", ...]}，讓 adminOnly 指令多開放給名單內的人。
+ * 只認 user_id（不認名稱），沒有這個欄位時回傳空的 Map。
+ */
+export function parseExtraUsers(json: string): Map<string, Set<string>> {
+  const data: unknown = JSON.parse(json);
+  const raw = (data as { extraUsers?: unknown } | null)?.extraUsers;
+  if (raw === undefined) return new Map();
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error('extraUsers must look like {"note": ["123456789012345678"]}');
+  }
+  const out = new Map<string, Set<string>>();
+  for (const [name, ids] of Object.entries(raw)) {
+    if (!findCommand(name)) throw new Error(`unknown command in extraUsers: ${name}`);
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string" && SNOWFLAKE_ID.test(id))) {
+      throw new Error(`extraUsers.${name} must be a list of Discord user IDs`);
+    }
+    out.set(name, new Set(ids));
+  }
+  return out;
+}
+
+/** adminOnly 指令：管理員，或該指令 extraUsers 名單內的人 */
+export function canUseCommand(
+  spec: Pick<CommandSpec, "name" | "adminOnly">,
+  userId: string,
+  adminId: string,
+  extraUsers: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean {
+  if (!spec.adminOnly || userId === adminId) return true;
+  return extraUsers.get(spec.name)?.has(userId) ?? false;
 }
 
 /** 註冊到 Discord 用的 JSON */

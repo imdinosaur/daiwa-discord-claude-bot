@@ -9,3 +9,4 @@ config/channels.json
 logs/
 memory/last_startup_*.txt
 output/
+memory/knowledge/

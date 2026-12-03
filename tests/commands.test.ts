@@ -3,7 +3,7 @@ import { describe, expect, test } from "./helpers/expect.ts";
 import { EPHEMERAL_FLAG, runDeferred, truncate, UserFacingError } from "../lib/commands/defer.ts";
 import { formatGammaReply } from "../lib/commands/gamma_format.ts";
 import { sanitizeNote, memoryUserName } from "../lib/commands/remember.ts";
-import { CLAUDE_FM_URL, findCommand, parseEnabledCommands } from "../lib/commands/registry.ts";
+import { canUseCommand, CLAUDE_FM_URL, findCommand, parseEnabledCommands, parseExtraUsers } from "../lib/commands/registry.ts";
 import type { GammaSnapshot } from "../lib/snapshot.ts";
 
 function fakeInteraction() {
@@ -188,4 +188,21 @@ describe("/radio", () => {
     const reply = await findCommand("radio")!.run({ username: "test", getString: () => null, voice: null });
     assert.ok(reply.includes(CLAUDE_FM_URL));
   });
+});
+
+describe("extraUsers", () => {
+  const ADMIN = "247714989903839232";
+  const FRIEND = "129252508207022080";
+  const OTHER = "111111111111111111";
+  const access = parseExtraUsers(`{"commands":["note"],"extraUsers":{"note":["${FRIEND}"]}}`);
+  const note = { name: "note", adminOnly: true };
+  test("missing field means no extra users", () => expect(parseExtraUsers('{"commands":["note"]}').size).toBe(0));
+  test("admin can always use admin-only commands", () => expect(canUseCommand(note, ADMIN, ADMIN, new Map())).toBe(true));
+  test("listed user can use that command", () => expect(canUseCommand(note, FRIEND, ADMIN, access)).toBe(true));
+  test("listing does not carry over to other commands", () =>
+    expect(canUseCommand({ name: "join", adminOnly: true }, FRIEND, ADMIN, access)).toBe(false));
+  test("others are refused", () => expect(canUseCommand(note, OTHER, ADMIN, access)).toBe(false));
+  test("public commands are open", () => expect(canUseCommand({ name: "gamma", adminOnly: false }, OTHER, ADMIN, access)).toBe(true));
+  test("rejects names instead of IDs", () => assert.throws(() => parseExtraUsers('{"extraUsers":{"note":["smalljack987"]}}')));
+  test("rejects unknown commands", () => assert.throws(() => parseExtraUsers(`{"extraUsers":{"nope":["${FRIEND}"]}}`), /nope/));
 });

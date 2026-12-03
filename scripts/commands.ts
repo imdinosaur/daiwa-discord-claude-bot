@@ -14,8 +14,9 @@ import path from "node:path";
 import { Client, Events, GatewayIntentBits, MessageFlags, REST, Routes } from "discord.js";
 import type { ChatInputCommandInteraction, Client as DiscordClient, VoiceState } from "discord.js";
 import { getVoiceConnection } from "@discordjs/voice";
-import { runDeferred } from "../lib/commands/defer.ts";
-import { findCommand, parseEnabledCommands, toRegistrationBody } from "../lib/commands/registry.ts";
+import { runDeferred, UserFacingError } from "../lib/commands/defer.ts";
+import type { FetchedMessage, MessageRef } from "../lib/commands/knowledge.ts";
+import { canUseCommand, findCommand, parseEnabledCommands, parseExtraUsers, toRegistrationBody } from "../lib/commands/registry.ts";
 import { PROJECT_ROOT } from "../lib/commands/run_script.ts";
 import { AutoLeaveScheduler } from "../lib/commands/voice.ts";
 import type { GuildVoiceContext } from "../lib/commands/voice.ts";
@@ -28,10 +29,11 @@ function requireEnv(name: string): string {
   return value;
 }
 
-function loadEnabledCommands(botName: string): string[] {
+function loadCommandConfig(botName: string): { names: string[]; extraUsers: Map<string, Set<string>> } {
   const file = path.join(PROJECT_ROOT, "bots", botName, "commands.json");
   if (!fs.existsSync(file)) throw new Error(`${file} not found`);
-  return parseEnabledCommands(fs.readFileSync(file, "utf8"));
+  const json = fs.readFileSync(file, "utf8");
+  return { names: parseEnabledCommands(json), extraUsers: parseExtraUsers(json) };
 }
 
 async function registerCommands(token: string, applicationId: string, names: readonly string[]): Promise<void> {
@@ -61,6 +63,21 @@ function voiceContext(interaction: ChatInputCommandInteraction): GuildVoiceConte
   };
 }
 
+/** /note 用：讀取同一個伺服器裡、bot 看得到的訊息 */
+async function fetchMessageFor(interaction: ChatInputCommandInteraction, ref: MessageRef): Promise<FetchedMessage> {
+  const channel = await interaction.client.channels.fetch(ref.channelId).catch(() => null);
+  if (!channel || !channel.isTextBased()) throw new UserFacingError("找不到這個頻道，或 bot 沒有權限讀取。");
+  const channelGuild = "guildId" in channel ? channel.guildId : null;
+  if (channelGuild !== interaction.guildId) throw new UserFacingError("只能存同一個伺服器（或同一個私訊）裡的訊息。");
+  const message = await channel.messages.fetch(ref.messageId).catch(() => null);
+  if (!message) throw new UserFacingError(`找不到訊息 ${ref.messageId}。`);
+  const attachments = [...message.attachments.values()].map((a) => ({ name: a.name, url: a.url }));
+  if (message.content.trim() === "" && attachments.length === 0) {
+    throw new UserFacingError(`訊息 ${ref.messageId} 讀不到內容（可能是嵌入卡片，或 bot 缺少 Message Content 權限）。`);
+  }
+  return { content: message.content, author: message.author.username, url: message.url, attachments };
+}
+
 /** bot 所在的語音頻道裡還有幾個真人；不在語音頻道時回傳 null */
 function humansWithBot(client: DiscordClient, guildId: string): number | null {
   const connection = getVoiceConnection(guildId);
@@ -84,11 +101,12 @@ async function handleCommand(
   interaction: ChatInputCommandInteraction,
   enabled: ReadonlySet<string>,
   adminId: string,
+  extraUsers: ReadonlyMap<string, ReadonlySet<string>>,
 ): Promise<void> {
   const spec = findCommand(interaction.commandName);
   if (!spec || !enabled.has(spec.name)) return;
 
-  if (spec.adminOnly && interaction.user.id !== adminId) {
+  if (!canUseCommand(spec, interaction.user.id, adminId, extraUsers)) {
     await interaction.reply({ content: ADMIN_ONLY_REPLY, flags: MessageFlags.Ephemeral });
     return;
   }
@@ -103,6 +121,12 @@ async function handleCommand(
         username: interaction.user.username,
         getString: (n) => interaction.options.getString(n),
         voice: voiceContext(interaction),
+        channelId: interaction.channelId,
+        fetchMessage: (ref) => fetchMessageFor(interaction, ref),
+        getAttachment: (n) => {
+          const a = interaction.options.getAttachment(n);
+          return a ? { name: a.name, url: a.url } : null;
+        },
       }),
     { ephemeral: spec.ephemeral },
   );
@@ -112,7 +136,7 @@ async function main(): Promise<void> {
   const token = requireEnv("DISCORD_BOT_TOKEN");
   const botName = requireEnv("CLAUDE_BOT_NAME");
   const adminId = requireEnv("DISCORD_ADMIN_USER_ID");
-  const names = loadEnabledCommands(botName);
+  const { names, extraUsers } = loadCommandConfig(botName);
   const enabled = new Set(names);
 
   // Interaction 不受 intent 限制；GuildVoiceStates 用來知道誰在哪個語音頻道（非特權 intent）
@@ -135,7 +159,7 @@ async function main(): Promise<void> {
 
   client.on(Events.InteractionCreate, (interaction) => {
     if (!interaction.isChatInputCommand()) return;
-    handleCommand(interaction, enabled, adminId).catch((error: unknown) => {
+    handleCommand(interaction, enabled, adminId, extraUsers).catch((error: unknown) => {
       console.error(`/${interaction.commandName} failed:`, error);
     });
   });

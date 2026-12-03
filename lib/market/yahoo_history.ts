@@ -53,6 +53,39 @@ export function parseChart(json: unknown): DailyPoint[] {
   return out;
 }
 
+export interface OhlcBar {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+/** 未還原的日 K（畫圖、和權證履約價比較用；權證履約價已隨除權息調整，對應的是實際成交價） */
+export function parseOhlc(json: unknown): OhlcBar[] {
+  const r = (json as { chart?: { result?: unknown[] } } | null)?.chart?.result?.[0] as
+    | { timestamp?: number[]; indicators?: { quote?: Record<string, (number | null)[] | undefined>[] } }
+    | undefined;
+  if (!r || !Array.isArray(r.timestamp)) return [];
+  const q = r.indicators?.quote?.[0] ?? {};
+  const out: OhlcBar[] = [];
+  r.timestamp.forEach((t, i) => {
+    const [open, high, low, close] = (["open", "high", "low", "close"] as const).map((k) => q[k]?.[i]);
+    const vals = [open, high, low, close];
+    if (!vals.every((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0)) return;
+    out.push({ date: toDate(t), open: open!, high: high!, low: low!, close: close! });
+  });
+  return out;
+}
+
+/** 完整 Yahoo 代號（2330.TW）的日 K，不快取 */
+export async function fetchOhlc(symbol: string, from: string, to: string): Promise<OhlcBar[]> {
+  const url = `${CHART_URL}/${encodeURIComponent(symbol)}?period1=${toEpoch(from)}&period2=${toEpoch(to) + DAY_S}&interval=1d`;
+  const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`Yahoo Finance 回應 HTTP ${res.status}（${symbol}）`);
+  return parseOhlc(await res.json());
+}
+
 async function fetchChart(symbol: string, from: string, to: string): Promise<DailyPoint[]> {
   const url = `${CHART_URL}/${encodeURIComponent(symbol)}?period1=${toEpoch(from)}&period2=${toEpoch(to) + DAY_S}&interval=1d`;
   const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(30_000) });

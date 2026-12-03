@@ -2,10 +2,13 @@
  * Slash command 定義。每個 bot 在 bots/<bot>/commands.json 列出要啟用哪些指令。
  * 這些指令不經過 Claude，直接呼叫專案裡既有的腳本，所以回應快、不佔用 Claude session。
  */
-import { UserFacingError } from "./defer.ts";
+import fs from "node:fs";
+import path from "node:path";
+import { UserFacingError, type CommandReply } from "./defer.ts";
 import { formatGammaReply } from "./gamma_format.ts";
+import { formatWarrantReply, parseSymbol, userFacingScriptError, type WarrantReport } from "./warrant_format.ts";
 import { memoryUserName, sanitizeNote } from "./remember.ts";
-import { runNodeScript } from "./run_script.ts";
+import { PROJECT_ROOT, runNodeScript, runPythonScript } from "./run_script.ts";
 import { joinUserChannel, leaveVoice } from "./voice.ts";
 import type { GuildVoiceContext } from "./voice.ts";
 import type { GammaSnapshot } from "../snapshot.ts";
@@ -42,7 +45,7 @@ export interface CommandSpec {
   ephemeral: boolean;
   /** 只在伺服器裡註冊（DM 裡看不到） */
   guildOnly?: boolean;
-  run(ctx: CommandContext): Promise<string>;
+  run(ctx: CommandContext): Promise<CommandReply>;
 }
 
 // 同一個日期同時有人查時共用同一次執行，避免公開指令被連按開出一堆子程序
@@ -63,6 +66,46 @@ async function runGamma(ctx: CommandContext): Promise<string> {
   const date = ctx.getString("date");
   if (date !== null && !DATE_PATTERN.test(date)) throw new UserFacingError("日期格式需為 YYYY-MM-DD。");
   return fetchGamma(date);
+}
+
+const WARRANT_TIMEOUT_MS = 60_000;
+const CHART_TIMEOUT_MS = 60_000;
+const WARRANT_DIR = path.join(PROJECT_ROOT, "output", "warrant");
+const CHART_FAILED_NOTE = "\n-# 圖表產生失敗，只附文字。";
+
+// 同一檔同時有人查時共用同一次執行（也避免兩次執行寫同一個檔案）
+const warrantInFlight = new Map<string, Promise<CommandReply>>();
+
+async function buildWarrantReply(code: string): Promise<CommandReply> {
+  let stdout: string;
+  try {
+    stdout = await runNodeScript("scripts/warrant_gamma.ts", [code], WARRANT_TIMEOUT_MS);
+  } catch (error) {
+    const msg = error instanceof Error ? userFacingScriptError(error.message) : null;
+    if (msg) throw new UserFacingError(msg);
+    throw error;
+  }
+  const text = formatWarrantReply(JSON.parse(stdout) as WarrantReport);
+  fs.mkdirSync(WARRANT_DIR, { recursive: true });
+  const jsonFile = path.join(WARRANT_DIR, `${code}.json`);
+  const pngFile = path.join(WARRANT_DIR, `${code}.png`);
+  fs.writeFileSync(jsonFile, stdout);
+  try {
+    await runPythonScript("scripts/warrant_chart.py", [jsonFile, pngFile], CHART_TIMEOUT_MS);
+  } catch (error) {
+    console.error("warrant chart failed:", error);
+    return text + CHART_FAILED_NOTE;
+  }
+  return { content: text, files: [pngFile] };
+}
+
+async function runWarrant(ctx: CommandContext): Promise<CommandReply> {
+  const code = parseSymbol(ctx.getString("symbol"));
+  const existing = warrantInFlight.get(code);
+  if (existing) return existing;
+  const run = buildWarrantReply(code).finally(() => warrantInFlight.delete(code));
+  warrantInFlight.set(code, run);
+  return run;
 }
 
 async function runRemember(ctx: CommandContext): Promise<string> {
@@ -103,6 +146,14 @@ export const COMMANDS: readonly CommandSpec[] = [
     adminOnly: false,
     ephemeral: false,
     run: runGamma,
+  },
+  {
+    name: "warrant",
+    description: "個股權證避險壓力與日 K 圖（均線、斐波那契；部位以發行餘額計算的上限）",
+    options: [{ type: STRING_OPTION, name: "symbol", description: "台股代號，例如 2330 或 2330.TW", required: true, max_length: 10 }],
+    adminOnly: false,
+    ephemeral: false,
+    run: runWarrant,
   },
   {
     name: "remember",

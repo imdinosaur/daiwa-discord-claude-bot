@@ -96,7 +96,7 @@ async function handleCommand(
   await runDeferred(
     {
       deferReply: (options) => interaction.deferReply(options),
-      editReply: (content) => interaction.editReply(content),
+      editReply: (reply) => interaction.editReply(reply),
     },
     () =>
       spec.run({

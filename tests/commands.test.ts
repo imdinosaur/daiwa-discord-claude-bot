@@ -57,6 +57,14 @@ describe("runDeferred", () => {
     assert.ok(logged instanceof Error);
   });
 
+  test("passes attachments through and truncates only the text", async () => {
+    const i = fakeInteraction();
+    await runDeferred(i, async () => ({ content: "a".repeat(2100), files: ["output/x.png"] }));
+    const arg = i.calls[1]?.arg as { content: string; files: string[] };
+    expect(arg.files).toEqual(["output/x.png"]);
+    expect(arg.content).toHaveLength(2000);
+  });
+
   test("times out slow work", async () => {
     const i = fakeInteraction();
     await runDeferred(i, () => new Promise<string>(() => {}), { timeoutMs: 10, logError: silent });

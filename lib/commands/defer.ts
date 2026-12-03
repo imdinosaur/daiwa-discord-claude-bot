@@ -16,9 +16,12 @@ export class UserFacingError extends Error {}
 
 class WorkTimeoutError extends Error {}
 
+/** 指令的回覆：純文字，或文字加附件（專案內的檔案路徑） */
+export type CommandReply = string | { content: string; files: string[] };
+
 export interface DeferrableInteraction {
   deferReply(options: { flags?: number }): Promise<unknown>;
-  editReply(content: string): Promise<unknown>;
+  editReply(reply: CommandReply): Promise<unknown>;
 }
 
 export interface DeferOptions {
@@ -47,16 +50,16 @@ function errorReply(error: unknown): string {
 
 export async function runDeferred(
   interaction: DeferrableInteraction,
-  work: () => Promise<string>,
+  work: () => Promise<CommandReply>,
   { ephemeral = false, timeoutMs = DEFAULT_WORK_TIMEOUT_MS, logError = console.error }: DeferOptions = {},
 ): Promise<void> {
   await interaction.deferReply(ephemeral ? { flags: EPHEMERAL_FLAG } : {});
-  let content: string;
+  let reply: CommandReply;
   try {
-    content = await withTimeout(work(), timeoutMs);
+    reply = await withTimeout(work(), timeoutMs);
   } catch (error) {
     if (!(error instanceof UserFacingError)) logError(error);
-    content = errorReply(error);
+    reply = errorReply(error);
   }
-  await interaction.editReply(truncate(content));
+  await interaction.editReply(typeof reply === "string" ? truncate(reply) : { ...reply, content: truncate(reply.content) });
 }

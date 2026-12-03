@@ -24,5 +24,31 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "allow": [
+      "mcp__plugin_discord_discord__reply",
+      "mcp__plugin_discord_discord__fetch_messages",
+      "Bash(node scripts/save_memory.js*)",
+      "Bash(node scripts/push_message.js*)",
+      "Bash(node scripts/mood.js*)",
+      "Bash(node scripts/gamma_today.ts*)",
+      "Bash(node scripts/taiex_bias.ts*)",
+      "Bash(node scripts/fib_today.ts*)",
+      "Bash(node scripts/margin_today.ts*)",
+      "Bash(node scripts/margin_history.ts*)",
+      "Bash(python scripts/taiex_chart.py*)",
+      "Bash(python scripts/gamma_chart.py*)",
+      "Bash(node scripts/us_option_walls.ts*)",
+      "Bash(python scripts/us_walls_chart.py*)",
+      "Bash(node scripts/ntsf_track.ts*)",
+      "Bash(node scripts/forum_post.ts*)",
+      "Bash(node scripts/t86_breakdown.ts*)",
+      "Bash(node scripts/index_event_study.ts*)",
+      "Bash(node scripts/twse_live.ts*)",
+      "CronCreate",
+      "CronDelete",
+      "CronList"
+    ]
   }
 }

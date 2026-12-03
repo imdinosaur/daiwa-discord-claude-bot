@@ -46,6 +46,8 @@
       "Bash(node scripts/t86_breakdown.ts*)",
       "Bash(node scripts/index_event_study.ts*)",
       "Bash(node scripts/twse_live.ts*)",
+      "Bash(node scripts/warrant_gamma.ts*)",
+      "Bash(python scripts/warrant_chart.py*)",
       "CronCreate",
       "CronDelete",
       "CronList"

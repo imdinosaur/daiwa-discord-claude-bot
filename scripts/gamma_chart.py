@@ -29,6 +29,7 @@ PUT = "#58a6ff"
 FLIP = "#bc8cff"
 SIGMA = "#8b949e"
 CONFLUENCE_TOL = 0.01  # 回撤價位與 gamma 價位相距 1% 以內視為重疊
+MA_LINES = ((5, "#e6edf3"), (10, "#39c5cf"), (20, "#f778ba"), (36, "#a0e7a0"))  # 收盤價簡單均線
 
 
 def load(path):
@@ -50,6 +51,18 @@ def draw_candles(ax, bars):
         ax.add_patch(Rectangle((i - 0.35, body_low), 0.7, body_h, color=color))
 
 
+def draw_moving_averages(ax, bars):
+    """MA5/MA10/MA20；資料不足 n 天的前段不畫。"""
+    closes = [b["close"] for b in bars]
+    for period, color in MA_LINES:
+        xs = list(range(period - 1, len(closes)))
+        if not xs:
+            continue
+        ys = [sum(closes[i - period + 1:i + 1]) / period for i in xs]
+        ax.plot(xs, ys, color=color, linewidth=1.1, alpha=0.9, label=f"MA{period}")
+    ax.legend(loc="upper left", fontsize=8, facecolor=BG, edgecolor=GRID, labelcolor=FG)
+
+
 def draw_hline(ax, x_end, price, color, label, style="-", width=1.2):
     ax.axhline(price, color=color, linestyle=style, linewidth=width, alpha=0.9)
     ax.text(x_end, price, f" {label} {price:,.0f}", color=color, va="center", fontsize=9)
@@ -64,6 +77,7 @@ def main(snap_path, fib_path, out_path):
     ax.set_facecolor(BG)
 
     draw_candles(ax, bars)
+    draw_moving_averages(ax, bars)
     x_end = n + 2.5
 
     for lv in fib["levels"]:

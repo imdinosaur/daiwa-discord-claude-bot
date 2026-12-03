@@ -1,6 +1,6 @@
 /** 證交所「發行量加權股價指數歷史資料」（每月一次查詢，免 API key） */
 
-const TWSE_URL = "https://www.twse.com.tw/indicesReport/MI_5MINS_HIST";
+const TWSE_URL = "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST";
 
 export interface Bar {
   date: string; // YYYY-MM-DD

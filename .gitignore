@@ -10,3 +10,4 @@ logs/
 memory/last_startup_*.txt
 output/
 memory/knowledge/
+__pycache__/
